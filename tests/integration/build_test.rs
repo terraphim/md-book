@@ -1301,7 +1301,13 @@ async fn test_webawesome_theme_is_isolated_and_explicitly_online_only() -> Resul
 
     let html = book.read_output("one.html")?;
     assert_contains!(html, "webawesome@3.0.0-beta.6");
-    assert_contains!(html, "<wa-input");
+    // The search box is rendered only when a Pagefind index was built, and the
+    // Pagefind CLI is optional (see the search UI test above).
+    if book.output_exists("pagefind/pagefind.js") {
+        assert_contains!(html, "<wa-input");
+    } else {
+        assert_not_contains!(html, "<wa-input");
+    }
     assert_contains!(html, "css/styles.css?v=");
     assert_contains!(html, "Web Awesome CDN fallback: online-only");
     assert_not_contains!(html, "vendor/shoelace");
