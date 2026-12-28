@@ -28,6 +28,7 @@ BLOCK = {"address", "article", "aside", "blockquote", "body", "dd", "details",
          "tr", "ul", "html"}
 # md-book's previous/next page buttons sit inside <main> but are navigation.
 DROP_CLASSES = {"nav-footer"}
+PIPE_TABLE = re.compile(r"\s*\|[^\n]*\n[ \t]*\|[ \t:|-]*---")
 BEGIN = "<!-- llms-md: generated page list -->"
 
 
@@ -101,11 +102,11 @@ def content_root(tree):
     return tree
 
 
-def inline(node, base):
+def inline(node, base, space=r"\s+"):
     out = []
     for kid in node.kids:
         if isinstance(kid, str):
-            out.append(re.sub(r"\s+", " ", kid))
+            out.append(re.sub(space, " ", kid))
             continue
         if hidden(kid):
             continue
@@ -122,7 +123,7 @@ def inline(node, base):
         elif tag in BLOCK:
             out.append("\n\n" + blocks(kid, base) + "\n\n")
         else:
-            body = inline(kid, base)
+            body = inline(kid, base, space)
             core = body.strip()
             lead = " " if body[:1].isspace() else ""
             tail = " " if body[-1:].isspace() else ""
@@ -176,6 +177,9 @@ def blocks(node, base):
             lang = re.search(r"language-([\w+-]+)", cls)
             fence = "~~~" if "```" in code else "```"
             out.append(f"{fence}{lang.group(1) if lang else ''}\n{code}\n{fence}")
+        elif tag == "p" and PIPE_TABLE.match(text_of(kid)):
+            # md-book leaves pipe tables as paragraph text; keep the row breaks.
+            out.append(tidy(inline(kid, base, r"[^\S\n]+")))
         elif tag in ("ul", "ol"):
             items = []
             for n, li in enumerate((k for k in kid.kids if isinstance(k, Node) and k.tag == "li"), 1):

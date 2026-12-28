@@ -111,6 +111,15 @@ class LlmsMdTest(unittest.TestCase):
         (self.site / "docs/index.md").write_text("# Docs\n\nSource: x\n")
         self.assertEqual(self.errors(), ["docs/index.md: does not correspond to its page"])
 
+    def test_unrendered_pipe_table_keeps_its_rows(self):
+        self.write("index.html", "<html><head><title>T</title></head><body><main><h1>T</h1>"
+                                 "<p>| Name | Value |\n|------|:-----:|\n| <code>a</code> | "
+                                 "<strong>b</strong> |</p></main></body></html>")
+        self.build()
+        self.assertIn("| Name | Value |\n|------|:-----:|\n| `a` | **b** |",
+                      (self.site / "index.md").read_text())
+        self.assertEqual(self.errors(), [])
+
     def test_sitemap_entry_without_page_fails(self):
         self.build()
         self.write("sitemap.xml", f"<urlset><url><loc>{BASE}docs/</loc></url>"
