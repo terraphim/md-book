@@ -144,11 +144,7 @@ jobs:
       # Every page needs a Markdown version linked from llms.txt (KTC-146).
       # Runs on pull requests and pushes, before anything is deployed.
       - name: Generate and check Markdown versions and llms.txt
-        run: |
-          python3 -m unittest discover -s scripts -p 'test_llms_md.py'
-          python3 scripts/llms_md.py build dist --base-url https://md-book.pages.dev \
-            --title "md-book demo" --summary "Demo book used to test and validate md-book output."
-          python3 scripts/llms_md.py check dist --base-url https://md-book.pages.dev
+        run: bash scripts/llms-demo.sh dist
 
       - name: Cache npm global packages
         uses: actions/cache@v4

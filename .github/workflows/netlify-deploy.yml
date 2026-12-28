@@ -106,6 +106,10 @@ jobs:
           </html>
           EOF
           
+      # Every page needs a Markdown version linked from llms.txt (KTC-146).
+      - name: Generate and check Markdown versions and llms.txt
+        run: bash scripts/llms-demo.sh dist
+
       - name: Deploy to Netlify
         uses: nwtgck/actions-netlify@v3.0
         with:
