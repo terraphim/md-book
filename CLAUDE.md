@@ -188,6 +188,12 @@ Quick deploy:
 netlify deploy --prod --dir=dist  # Netlify
 ```
 
+## Markdown versions and llms.txt
+
+Every page of a published site must have a Markdown version linked from `llms.txt`.
+`.github/workflows/deploy.yml` enforces this with `scripts/llms_md.py` (`build`, then `check`)
+on the demo at https://md-book.pages.dev. Do not exclude content pages; fix the tool and add a test.
+
 ## Time Handling
 
 Always use `jiff` instead of `chrono` for date/time operations.
