@@ -1315,7 +1315,8 @@ async fn test_webawesome_theme_is_isolated_and_explicitly_online_only() -> Resul
     assert_contains!(html, "class=\"header-link header-action\"");
     assert_contains!(html, "class=\"theme-swatch\"");
     assert!(!html.contains("name=\"palette\""));
-    let styles = book.read_output("css/styles.css")?;
+    // Stylesheets are checked out with CRLF line endings on Windows.
+    let styles = book.read_output("css/styles.css")?.replace("\r\n", "\n");
     assert_contains!(styles, "column-width: 40ch");
     assert_not_contains!(styles, ".header-link span {");
     assert_contains!(styles, ".mobile-menu-toggle,\n.mobile-search-toggle");
