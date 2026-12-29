@@ -50,7 +50,8 @@ fn glob_one(pattern: &[char], c: char) -> Option<usize> {
             let negated = pattern.get(1) == Some(&'!');
             let start = if negated { 2 } else { 1 };
             // A `]` straight after the opening bracket is a member.
-            let Some(length) = pattern.get(start + 1..)?.iter().position(|x| *x == ']') else {
+            let members = pattern.get(start + 1..).unwrap_or_default();
+            let Some(length) = members.iter().position(|x| *x == ']') else {
                 return (c == '[').then_some(1);
             };
             let set = &pattern[start..start + 1 + length];
