@@ -4,6 +4,8 @@ use std::process::Command;
 use tempfile::TempDir;
 
 fn get_binary_path() -> &'static str {
+    // Cargo's build directory layout varies between toolchains, so do not derive
+    // this from the test executable's location.
     env!("CARGO_BIN_EXE_md-book")
 }
 
