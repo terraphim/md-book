@@ -1,6 +1,8 @@
 //! Reads Markdown back: code, links, tags and the words it holds.
 
 use super::url;
+use markdown::mdast::Node;
+use markdown::{to_mdast, ParseOptions};
 use std::collections::BTreeSet;
 
 /// The closing line of a fence, if `line` is one.
@@ -218,18 +220,53 @@ fn is_web(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
-/// Link, image and autolink destinations outside code.
+/// Collect the destinations of reference definitions, and where each one sits.
+fn definitions(node: &Node, urls: &mut BTreeSet<String>, spans: &mut Vec<(usize, usize)>) {
+    if let Node::Definition(definition) = node {
+        urls.insert(definition.url.clone());
+        if let Some(position) = &definition.position {
+            spans.push((position.start.offset, position.end.offset));
+        }
+    }
+    for child in node.children().into_iter().flatten() {
+        definitions(child, urls, spans);
+    }
+}
+
+/// Link, image, reference definition and autolink destinations outside code.
 pub(crate) fn targets(markdown: &str) -> BTreeSet<String> {
-    let text = prose(markdown);
-    let links = text
-        .match_indices("](")
-        .filter_map(|(at, _)| link_target(&text[at + 2..]).map(|(link, _)| link));
-    let autolinks = text
-        .match_indices('<')
-        .filter_map(|(at, _)| destination(&text[at + 1..], '>'))
-        .filter(|url| is_web(url))
-        .map(str::to_string);
-    links.chain(autolinks).collect()
+    let mut found = BTreeSet::new();
+    let mut spans = Vec::new();
+    // Only MDX parsing can fail, so GFM (for its footnotes) always parses.
+    if let Ok(tree) = to_mdast(markdown, &ParseOptions::gfm()) {
+        definitions(&tree, &mut found, &mut spans);
+    }
+    // Definitions are done with; their titles must not be read as links.
+    let mut rest = markdown.to_string();
+    for (start, end) in spans.into_iter().rev() {
+        rest.replace_range(start..end, "");
+    }
+    let text = prose(&rest);
+    let mut at = 0;
+    while let Some(next) = text[at..].find(['<', ']']) {
+        at += next;
+        let here = &text[at..];
+        // Each link is consumed whole, so nothing in its title is scanned.
+        if let Some((link, length)) = here.strip_prefix("](").and_then(link_target) {
+            found.insert(link);
+            at += 2 + length;
+        } else if let Some(url) = here
+            .strip_prefix('<')
+            .and_then(|inner| destination(inner, '>'))
+            .filter(|url| is_web(url))
+        {
+            found.insert(url.to_string());
+            at += url.len() + 2;
+        } else {
+            at += 1;
+        }
+    }
+    found
 }
 
 /// The destination of a `- [label](destination)` list item.
@@ -288,12 +325,15 @@ pub(crate) fn letters(text: &str) -> String {
         .collect()
 }
 
-/// Site-relative path of a URL under `base`.
-pub(crate) fn relative_path(base: &str, address: &str) -> String {
+/// Site-relative path of a URL under `base`, which ends with `/`; `None` if the
+/// URL's path is outside it.
+pub(crate) fn relative_path(base: &str, address: &str) -> Option<String> {
     let path = url::unquote(&url::split(address).path);
-    let root = url::split(base).path;
+    let root = url::unquote(&url::split(base).path);
+    // The root itself may be written without its trailing slash.
+    if path == root.trim_end_matches('/') {
+        return Some(String::new());
+    }
     path.strip_prefix(&root)
-        .unwrap_or(&path)
-        .trim_start_matches('/')
-        .to_string()
+        .map(|rel| rel.trim_start_matches('/').to_string())
 }

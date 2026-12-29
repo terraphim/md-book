@@ -203,12 +203,19 @@ impl<'a> Links<'a> {
     /// Whether a same-site URL is served by a file in the built directory.
     fn resolves(&self, address: &str) -> bool {
         let path = url::unquote(&url::split(address).path);
-        let rel = scan::relative_path(self.base, address);
-        if site::matches_any(self.external, &rel)
+        let under = scan::relative_path(self.base, address);
+        let named = under
+            .as_deref()
+            .unwrap_or_else(|| path.trim_start_matches('/'));
+        if site::matches_any(self.external, named)
             || self.redirects.contains(path.trim_end_matches('/'))
         {
             return true;
         }
+        // Outside the deployment prefix, the built directory serves nothing.
+        let Some(rel) = under else {
+            return false;
+        };
         let page = format!("{}.html", rel.trim_end_matches('/'));
         candidates(&rel, page)
             .iter()
@@ -231,7 +238,7 @@ fn local_paths(base: &str, links: &BTreeSet<String>) -> HashSet<String> {
         .iter()
         .map(|link| url::join(base, link))
         .filter(|address| url::split(address).netloc == host)
-        .map(|address| scan::relative_path(base, &address))
+        .filter_map(|address| scan::relative_path(base, &address))
         .collect()
 }
 
@@ -282,11 +289,12 @@ fn page_errors(options: &Options, page: &Page, links: &Links) -> Result<Vec<Stri
         .collect();
     // An aggregate page repeats other pages, each of which has its links checked.
     if !site::matches_any(options.aggregate, &page.rel) {
-        let page_url = url::join(options.base, &url::quote(&page.url));
+        // Relative links resolve from the Markdown file, not the HTML page.
+        let md_url = url::join(options.base, &url::quote(md_rel));
         errors.extend(
             scan::targets(&body)
                 .iter()
-                .filter(|link| links.broken(link, &page_url))
+                .filter(|link| links.broken(link, &md_url))
                 .map(|link| format!("{md_rel}: broken link {link}")),
         );
     }
@@ -321,13 +329,13 @@ fn sitemap_errors(site: &Path, base: &str, urls: &BTreeSet<String>) -> Result<Ve
     let mut errors = Vec::new();
     for sitemap in sitemaps {
         for loc in locations(&site::read_text(&sitemap)?) {
-            let rel = scan::relative_path(base, loc);
-            if rel.ends_with(".xml") || urls.contains(&rel) {
-                continue;
-            }
-            let built = candidates(&rel, format!("{rel}.html"))
-                .iter()
-                .any(|c| site.join(c).is_file());
+            let built = scan::relative_path(base, loc).is_some_and(|rel| {
+                rel.ends_with(".xml")
+                    || urls.contains(&rel)
+                    || candidates(&rel, format!("{rel}.html"))
+                        .iter()
+                        .any(|c| site.join(c).is_file())
+            });
             if !built {
                 errors.push(format!("sitemap: {loc} has no built page"));
             }

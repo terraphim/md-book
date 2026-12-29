@@ -252,6 +252,11 @@ fn test_shipped_sibling_markdown_is_used_and_not_listed_twice() {
     assert!(!site.exists("docs/index.md"));
     assert_eq!(site.read("llms.txt").matches("docs.md").count(), 1);
     assert_eq!(site.errors(), NONE);
+    // Its links resolve from where docs.md is served, not from docs/.
+    site.write("docs.md", &format!("{source}\n[Start](docs/start.md)\n"));
+    assert_eq!(site.errors(), NONE);
+    site.write("docs.md", &format!("{source}\n[Start](start.md)\n"));
+    assert_eq!(site.errors(), ["docs.md: broken link start.md"]);
     site.remove("docs.md");
     assert!(site
         .errors()
@@ -836,5 +841,107 @@ fn test_globs_match_across_directories() {
     }
     for (pattern, name) in [("docs/*.html", "doc/a.html"), ("[!a]*", "a"), ("a?", "a")] {
         assert!(!glob(pattern, name), "{pattern} {name}");
+    }
+}
+
+#[test]
+fn test_links_outside_the_deployment_prefix_do_not_count() {
+    const BOOK: &str = "https://example.test/book/";
+    let site = Site::new();
+    site.write(
+        "llms.txt",
+        "# Mine\n\n> Curated.\n\n## Posts\n\n- [Home](/index.md)\n",
+    );
+    assert!(cli(&[
+        "build",
+        site.arg(),
+        "--base-url",
+        BOOK,
+        "--title",
+        "Example",
+        "--summary",
+        "An example.",
+    ]));
+    let entry = format!("- [Home]({BOOK}index.md): About Home\n");
+    let built = site.read("llms.txt");
+    assert_contains(&built, &entry);
+    let errors = || {
+        check(&Options {
+            site: site.path(),
+            base: BOOK,
+            ..options()
+        })
+        .unwrap()
+        .1
+    };
+    let outside = "llms.txt: broken link /index.md".to_string();
+    let unlinked = "llms.txt: index.md is not linked".to_string();
+    assert!(errors().contains(&outside));
+    assert!(!errors().contains(&unlinked));
+    let without = built.replace(&entry, "");
+    site.write("llms.txt", &without);
+    assert!(errors().contains(&unlinked));
+    site.write(
+        "llms.txt",
+        &without.replace("(/index.md)", "(/book/index.md)"),
+    );
+    assert!(!errors().contains(&unlinked));
+    assert!(!errors().contains(&outside));
+}
+
+#[test]
+fn test_reference_definitions_are_checked() {
+    let site = Site::new();
+    site.build();
+    let good = site.read("docs/start.md");
+    for definition in [
+        "[install]: missing.md",
+        "[install]: <missing.md> \"Install\"",
+        "[install]:\n  missing.md",
+        "> [install]: missing.md",
+    ] {
+        site.write(
+            "docs/start.md",
+            &format!("{good}\nRead the [guide][install].\n\n{definition}\n"),
+        );
+        assert_eq!(
+            site.errors(),
+            ["docs/start.md: broken link missing.md"],
+            "{definition:?}"
+        );
+    }
+    for harmless in [
+        "[home][up]\n\n[up]: ../index.md \"[draft](missing.md) <https://example.test/gone/>\"",
+        "Noted.[^1]\n\n[^1]: missing.md",
+        "```\n[install]: missing.md\n```",
+    ] {
+        site.write("docs/start.md", &format!("{good}\n{harmless}\n"));
+        assert_eq!(site.errors(), NONE, "{harmless:?}");
+    }
+}
+
+#[test]
+fn test_link_like_text_in_a_title_is_not_a_link() {
+    let site = Site::new();
+    site.build();
+    let good = site.read("docs/start.md");
+    for title in [
+        "\"Example [draft](missing.md)\"",
+        "'see <https://example.test/gone/>'",
+    ] {
+        site.write(
+            "docs/start.md",
+            &format!("{good}\n[Home](../index.md {title})\n"),
+        );
+        assert_eq!(site.errors(), NONE, "{title}");
+        site.write(
+            "docs/start.md",
+            &format!("{good}\n[Home](../index.md {title}) [Gone](gone.md)\n"),
+        );
+        assert_eq!(
+            site.errors(),
+            ["docs/start.md: broken link gone.md"],
+            "{title}"
+        );
     }
 }
