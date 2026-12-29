@@ -1,6 +1,7 @@
 pub mod book;
 pub mod config;
 pub mod core;
+pub mod llms_md;
 pub mod pagefind_service;
 pub mod paths;
 pub mod pipeline;
