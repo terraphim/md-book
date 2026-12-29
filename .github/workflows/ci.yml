@@ -37,20 +37,87 @@ jobs:
           - os: ubuntu-latest
             rust: stable
             allow-failure: false
-    runs-on: ${{ matrix.os }}
+    # macOS runs on the self-hosted Apple Silicon Mac for pushes, merge groups
+    # and same-repository pull requests only. Fork pull requests and the
+    # scheduled run stay on GitHub-hosted runners. The runner's job-started hook,
+    # not this expression, is what stops an edited fork workflow using the Mac.
+    runs-on: >-
+      ${{ fromJSON(
+      (matrix.os == 'macos-latest' && github.repository == 'terraphim/md-book' &&
+      (github.event_name == 'push' || github.event_name == 'merge_group' ||
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)))
+      && '["self-hosted","macOS","ARM64"]' || format('"{0}"', matrix.os)) }}
     continue-on-error: ${{ matrix.allow-failure || false }}
     
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         
+      # The self-hosted Mac is persistent and shared with its owner's own work, so
+      # it skips the hosted setup and cache steps below, which would change the
+      # default Rust toolchain and overwrite tools in the home directory.
+      - name: Set up Node.js (self-hosted)
+        if: runner.environment == 'self-hosted'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare toolchain (self-hosted)
+        if: runner.environment == 'self-hosted'
+        env:
+          TOOLCHAIN: ${{ matrix.rust }}
+        run: |
+          set -euo pipefail
+          rustup_bin="$(command -v rustup || true)"
+          for candidate in "$HOME/.cargo/bin/rustup" /opt/homebrew/bin/rustup; do
+            if [ -z "$rustup_bin" ] && [ -x "$candidate" ]; then rustup_bin="$candidate"; fi
+          done
+          if [ -z "$rustup_bin" ]; then
+            echo "::error::rustup not found on the self-hosted runner"
+            exit 1
+          fi
+
+          # Never changes the default toolchain. An existing stable is not updated.
+          if [ "$TOOLCHAIN" != stable ] || ! "$rustup_bin" run stable rustc --version; then
+            "$rustup_bin" toolchain install "$TOOLCHAIN" --profile minimal --no-self-update
+          fi
+          if [ "$TOOLCHAIN" = stable ]; then
+            "$rustup_bin" component add --toolchain stable rustfmt clippy
+          fi
+          cargo_bin="$("$rustup_bin" which --toolchain "$TOOLCHAIN" cargo)"
+
+          # Bun goes into the per-job temporary directory, not ~/.bun/bin.
+          npm install --prefix "$RUNNER_TEMP/tools" --no-audit --no-fund bun
+
+          # Later entries take precedence, so the real toolchain binaries win
+          # over anything called cargo or rustc in ~/.cargo/bin.
+          {
+            echo "$GITHUB_WORKSPACE/node_modules/.bin"
+            echo "$RUNNER_TEMP/tools/node_modules/.bin"
+            dirname "$cargo_bin"
+          } >> "$GITHUB_PATH"
+
+          # RUSTUP_TOOLCHAIN overrides rust-toolchain.toml. Build output goes to
+          # the temporary directory, which the runner empties after every job;
+          # the Cargo registry and toolchains persist for reuse.
+          {
+            echo "RUSTUP_TOOLCHAIN=$TOOLCHAIN"
+            echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target"
+            echo "CARGO_BUILD_BUILD_DIR=$RUNNER_TEMP/target"
+            echo "CARGO_INCREMENTAL=0"
+            echo "CARGO_PROFILE_DEV_DEBUG=0"
+          } >> "$GITHUB_ENV"
+
       - name: Install Rust toolchain
+        if: runner.environment != 'self-hosted'
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust }}
           components: rustfmt, clippy
           
       - name: Cache Cargo dependencies
+        if: runner.environment != 'self-hosted'
         uses: actions/cache@v4
         with:
           path: |
@@ -65,6 +132,7 @@ jobs:
             ${{ runner.os }}-cargo-
             
       - name: Cache Bun dependencies
+        if: runner.environment != 'self-hosted'
         uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
@@ -73,6 +141,7 @@ jobs:
             ${{ runner.os }}-bun-
           
       - name: Install Bun for frontend tests
+        if: runner.environment != 'self-hosted'
         uses: oven-sh/setup-bun@v1
         with:
           bun-version: latest
@@ -81,7 +150,17 @@ jobs:
         run: bun install
 
       - name: Install Pagefind CLI
+        if: runner.environment != 'self-hosted'
         run: npm install -g pagefind
+
+      # On the Mac, pagefind comes from package.json through bun install.
+      - name: Check tool versions (self-hosted)
+        if: runner.environment == 'self-hosted'
+        run: |
+          pagefind --version
+          bun --version
+          cargo --version
+          rustc --version
 
       - name: Check formatting
         if: matrix.rust == 'stable'
