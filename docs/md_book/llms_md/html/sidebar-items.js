@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BLOCK","DROP","DROP_CLASSES","VOID"],"enum":["Kid"],"fn":["decode","ends_name","markup","parse","raw_text_end","start_tag"],"struct":["Node","Tree"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["content_root","default_markdown","files","glob","glob_one","is_authored","is_immediate","is_redirect","matches_any","meta","orphaned_markdown","pages","read_lossy","read_text","relative"],"struct":["Page"]};

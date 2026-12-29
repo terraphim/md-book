@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["backticks","closing_fence","destination","ends_paragraph","has_html_tag","is_web","letters","link_item","link_target","opening_fence","prose","relative_path","span_end","target_length","targets","title_length","without_code_spans","without_fences","words"],"struct":["References"]};

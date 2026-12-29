@@ -1,2 +1,2 @@
-createSrcSidebar('[["md_book",["",[["book",[],["directory.rs","mod.rs","summary.rs"]],["pipeline",[],["mod.rs","preprocess.rs"]],["render",[],["html.rs","markdown.rs","meta.rs","mod.rs","slug.rs"]]],["config.rs","core.rs","lib.rs","pagefind_service.rs","paths.rs","server.rs","watch.rs"]]]]');
-//{"start":19,"fragment_lengths":[270]}
+createSrcSidebar('[["md_book",["",[["book",[],["directory.rs","mod.rs","summary.rs"]],["llms_md",[],["build.rs","check.rs","html.rs","manifest.rs","markdown.rs","mod.rs","scan.rs","site.rs","url.rs"]],["pipeline",[],["mod.rs","preprocess.rs"]],["render",[],["html.rs","markdown.rs","meta.rs","mod.rs","slug.rs"]]],["config.rs","core.rs","lib.rs","pagefind_service.rs","paths.rs","server.rs","watch.rs"]]]]');
+//{"start":19,"fragment_lengths":[385]}

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["candidates","check","known_pairs","listed_paths","local_paths","locations","markdown_error","missing_block","page_errors","parse_llms","ratchet","section_item","sitemap_errors","text_blocks","visible_words"],"struct":["Links","Options"],"type":["Known"]};

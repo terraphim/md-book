@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ICON_WORDS"],"enum":["Lines"],"fn":["block","blocks","card_link","cell_text","code_block","code_span","collapse","decorate","escape_fences","heading_level","image","inline","inline_element","input_text","is_inline","is_pipe_table","item_list","label","language","plain_text","quotation","table","target","text_of","tidy","unlinked_heading"]};

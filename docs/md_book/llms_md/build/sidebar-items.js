@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BEGIN"],"fn":["build","page_sections","remove_stale","title_case","write","write_markdown"],"struct":["Options"]};

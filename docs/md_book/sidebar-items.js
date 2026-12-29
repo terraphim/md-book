@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["book","config","core","pagefind_service","paths","pipeline","render","server","watch"]};
+window.SIDEBAR_ITEMS = {"mod":["book","config","core","llms_md","pagefind_service","paths","pipeline","render","server","watch"]};

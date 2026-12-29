@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NAME"],"fn":["fingerprint","is_unchanged","read","write"],"type":["Manifest"]};
