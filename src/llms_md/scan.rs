@@ -136,6 +136,77 @@ pub(crate) fn has_html_tag(text: &str) -> bool {
     })
 }
 
+/// The destination of a link whose `(` came just before `text`, with the
+/// length up to and including the closing `)`. As in CommonMark, the
+/// destination may hold balanced or escaped parentheses, or be wrapped in
+/// `<...>`, and may be followed by a quoted or parenthesised title.
+fn link_target(text: &str) -> Option<(String, usize)> {
+    let mut rest = text.trim_start();
+    let mut target = String::new();
+    if let Some(inner) = rest.strip_prefix('<') {
+        let end = inner.find(['>', '\n'])?;
+        target.push_str(&inner[..end]);
+        rest = inner[end..].strip_prefix('>')?;
+    } else {
+        let mut depth = 0usize;
+        let mut chars = rest.char_indices().peekable();
+        let mut end = rest.len();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                '\\' => match chars.next_if(|(_, next)| next.is_ascii_punctuation()) {
+                    Some((_, escaped)) => target.push(escaped),
+                    None => target.push(c),
+                },
+                '(' => {
+                    depth += 1;
+                    target.push(c);
+                }
+                ')' if depth > 0 => {
+                    depth -= 1;
+                    target.push(c);
+                }
+                c if c == ')' || c.is_whitespace() => {
+                    end = at;
+                    break;
+                }
+                _ => target.push(c),
+            }
+        }
+        if depth > 0 {
+            return None;
+        }
+        rest = &rest[end..];
+    }
+    let after = rest.trim_start();
+    let close = match after.chars().next() {
+        Some(quote @ ('"' | '\'')) => Some(quote),
+        Some('(') => Some(')'),
+        _ => None,
+    };
+    // A title must be set apart from the destination by whitespace.
+    rest = match close.filter(|_| after.len() < rest.len()) {
+        Some(close) => after[title_length(&after[1..], close)? + 1..].trim_start(),
+        None => after,
+    };
+    let rest = rest.strip_prefix(')')?;
+    (!target.is_empty()).then(|| (target, text.len() - rest.len()))
+}
+
+/// The length of a title through its closing mark; it cannot span a blank line.
+fn title_length(text: &str, close: char) -> Option<usize> {
+    let mut escaped = false;
+    for (at, c) in text.char_indices() {
+        if c == close && !escaped {
+            return Some(at + c.len_utf8());
+        }
+        if ends_paragraph(&text.as_bytes()[at..]) {
+            return None;
+        }
+        escaped = c == '\\' && !escaped;
+    }
+    None
+}
+
 /// The leading run of `text` that holds no whitespace and none of `stop`,
 /// provided `close` follows it.
 fn destination(text: &str, stop: char) -> Option<&str> {
@@ -152,22 +223,23 @@ pub(crate) fn targets(markdown: &str) -> BTreeSet<String> {
     let text = prose(markdown);
     let links = text
         .match_indices("](")
-        .filter_map(|(at, _)| destination(&text[at + 2..], ')'));
+        .filter_map(|(at, _)| link_target(&text[at + 2..]).map(|(link, _)| link));
     let autolinks = text
         .match_indices('<')
         .filter_map(|(at, _)| destination(&text[at + 1..], '>'))
-        .filter(|url| is_web(url));
-    links.chain(autolinks).map(str::to_string).collect()
+        .filter(|url| is_web(url))
+        .map(str::to_string);
+    links.chain(autolinks).collect()
 }
 
 /// The destination of a `- [label](destination)` list item.
-pub(crate) fn link_item(line: &str) -> Option<&str> {
+pub(crate) fn link_item(line: &str) -> Option<String> {
     let mut rest = line.trim_start().strip_prefix(['-', '*'])?;
     rest = rest.strip_prefix(" [")?;
     loop {
         let at = rest.find(['[', ']'])?;
         if rest[at..].starts_with(']') {
-            return destination(rest[at + 1..].strip_prefix('(')?, ')');
+            return link_target(rest[at + 1..].strip_prefix('(')?).map(|(link, _)| link);
         }
         let nested = rest[at..].find(']')?;
         rest = &rest[at + nested + 1..];
@@ -184,22 +256,18 @@ pub(crate) fn words(text: &str) -> BTreeSet<String> {
 
 /// The length of a link or image target that starts `text`.
 fn target_length(text: &str) -> Option<usize> {
-    let through = |from: usize, stop: char| {
-        let rest = &text[from..];
-        let end = rest.find(|c: char| c.is_whitespace() || c == stop)?;
-        rest[end..].starts_with(stop).then_some(from + end + 1)
-    };
+    let through = |from: usize| link_target(&text[from..]).map(|(_, length)| from + length);
     if let Some(image) = text.strip_prefix("![") {
         let close = 2 + image.find(']')?;
         return text[close..]
             .starts_with("](")
-            .then(|| through(close + 2, ')'))
+            .then(|| through(close + 2))
             .flatten();
     }
     if text.starts_with("<http://") || text.starts_with("<https://") {
-        return through(1, '>');
+        return destination(&text[1..], '>').map(|url| url.len() + 2);
     }
-    text.starts_with("](").then(|| through(2, ')')).flatten()
+    text.starts_with("](").then(|| through(2)).flatten()
 }
 
 /// Text reduced to letters and digits, without link and image targets.

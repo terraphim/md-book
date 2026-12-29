@@ -3,12 +3,8 @@ use std::fs;
 use std::process::Command;
 use tempfile::TempDir;
 
-fn get_binary_path() -> String {
-    let mut path = std::env::current_exe().unwrap();
-    path.pop(); // Remove test binary name
-    path.pop(); // Remove 'deps' directory
-    path.push("md-book");
-    path.to_string_lossy().to_string()
+fn get_binary_path() -> &'static str {
+    env!("CARGO_BIN_EXE_md-book")
 }
 
 #[test]

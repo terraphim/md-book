@@ -3,6 +3,7 @@
 use super::html::{self, Node};
 use super::markdown::{collapse, text_of};
 use anyhow::{Context, Result};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
@@ -215,27 +216,9 @@ pub(crate) fn content_root(tree: &Node) -> &Node {
     tree
 }
 
-/// Generated Markdown (it ends in a Source line) whose page no longer exists.
-pub(crate) fn stale_markdown(
-    site: &Path,
-    base: &str,
-    current: &std::collections::BTreeSet<&str>,
-) -> Result<Vec<PathBuf>> {
-    let mark = format!("Source: {base}");
-    let mut stale = Vec::new();
-    for path in files(site, "md")? {
-        if current.contains(relative(site, &path).as_str()) {
-            continue;
-        }
-        let text = read_lossy(&path)?;
-        let generated = text
-            .trim_end()
-            .rsplit_once('\n')
-            .and_then(|(_, last)| last.strip_prefix(&mark))
-            .is_some_and(|rest| !rest.contains(char::is_whitespace));
-        if generated {
-            stale.push(path);
-        }
-    }
-    Ok(stale)
+/// Every `.md` file that is not the Markdown version of a current page.
+pub(crate) fn orphaned_markdown(site: &Path, current: &BTreeSet<&str>) -> Result<Vec<PathBuf>> {
+    let mut found = files(site, "md")?;
+    found.retain(|path| !current.contains(relative(site, path).as_str()));
+    Ok(found)
 }

@@ -94,7 +94,7 @@ fn section_item(
     }
     if let Some(link) = scan::link_item(line) {
         current.1 += 1;
-        links.insert(link.to_string());
+        links.insert(link);
         return None;
     }
     let start: String = line.trim().chars().take(60).collect();
@@ -235,6 +235,13 @@ fn local_paths(base: &str, links: &BTreeSet<String>) -> HashSet<String> {
         .collect()
 }
 
+/// Site-relative paths of the same-host links listed under an H2 of an
+/// `llms.txt`. `build` and `check` share this, so what one counts as listed
+/// the other does too.
+pub(crate) fn listed_paths(base: &str, llms: &str) -> HashSet<String> {
+    local_paths(base, &parse_llms(llms).1)
+}
+
 /// Why this Markdown is not a version of the page.
 fn markdown_error(body: &str, tree: &Node, authored: bool) -> Option<String> {
     let has_content = body.split('\n').any(|line| {
@@ -370,7 +377,7 @@ pub(crate) fn check(options: &Options) -> Result<(usize, Vec<String>)> {
     } else {
         String::new()
     };
-    let (mut errors, listed) = parse_llms(&text);
+    let mut errors = parse_llms(&text).0;
     let links = Links::new(options)?;
     errors.extend(
         scan::targets(&text)
@@ -378,7 +385,7 @@ pub(crate) fn check(options: &Options) -> Result<(usize, Vec<String>)> {
             .filter(|link| links.broken(link, options.base))
             .map(|link| format!("llms.txt: broken link {link}")),
     );
-    let local = local_paths(options.base, &listed);
+    let local = listed_paths(options.base, &text);
     let pages = site::pages(options.site, options.excludes)?;
     for page in &pages {
         errors.extend(page_errors(options, page, &links)?);
@@ -390,9 +397,9 @@ pub(crate) fn check(options: &Options) -> Result<(usize, Vec<String>)> {
         errors.push("no HTML pages found; wrong SITE_DIR?".to_string());
     }
     let current = pages.iter().map(|page| page.md_rel.as_str()).collect();
-    for path in site::stale_markdown(options.site, options.base, &current)? {
+    for path in site::orphaned_markdown(options.site, &current)? {
         errors.push(format!(
-            "{}: orphaned Markdown, its page no longer exists",
+            "{}: orphaned Markdown, no page has this version",
             site::relative(options.site, &path)
         ));
     }

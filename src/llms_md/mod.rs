@@ -6,10 +6,15 @@
 //! and `x.html` gets `x.md`. When the site already ships `about.md` beside
 //! `about/`, that file is the page's Markdown. 404 pages and meta-refresh
 //! redirect stubs are not content and are skipped.
+//!
+//! `build` records what it generated in `llms-md-manifest.txt` and deletes
+//! only those files when their page goes. `check` reports every other `.md`
+//! file that is not the version of a page.
 
 mod build;
 mod check;
 mod html;
+mod manifest;
 mod markdown;
 mod scan;
 mod site;

@@ -649,14 +649,123 @@ fn test_orphaned_generated_markdown_fails_and_rebuild_removes_it() {
         .map(str::to_string)
         .collect();
     site.write("llms.txt", &kept.join("\n"));
-    site.write("NOTES.md", "# Notes\n");
-    assert_eq!(
-        site.errors(),
-        ["docs/start.md: orphaned Markdown, its page no longer exists"]
-    );
+    assert_eq!(site.errors(), [orphan("docs/start.md")]);
     site.build();
     assert!(!site.exists("docs/start.md"));
-    assert!(site.exists("NOTES.md"));
+    assert_eq!(site.errors(), NONE);
+}
+
+fn orphan(rel: &str) -> String {
+    format!("{rel}: orphaned Markdown, no page has this version")
+}
+
+#[test]
+fn test_unmarked_orphan_markdown_fails() {
+    let site = Site::new();
+    site.build();
+    site.write("NOTES.md", "# Notes\n");
+    assert_eq!(site.errors(), [orphan("NOTES.md")]);
+    assert!(!site.passes(&[]));
+}
+
+#[test]
+fn test_orphan_from_a_previous_base_url_fails_and_rebuild_removes_it() {
+    let site = Site::new();
+    assert!(cli(&[
+        "build",
+        site.arg(),
+        "--base-url",
+        "https://previous.test/",
+        "--title",
+        "Example",
+        "--summary",
+        "An example.",
+    ]));
+    site.remove("docs/start.html");
+    assert!(site.errors().contains(&orphan("docs/start.md")));
+    site.remove("llms.txt");
+    site.build();
+    assert!(!site.exists("docs/start.md"));
+    assert_eq!(site.errors(), NONE);
+}
+
+#[test]
+fn test_rebuild_never_deletes_hand_written_markdown() {
+    let site = Site::new();
+    let notes = format!("# Notes\n\nMine.\n\nSource: {BASE}notes/\n");
+    site.write("NOTES.md", &notes);
+    site.build();
+    // A generated file rewritten by hand is no longer the tool's to delete.
+    let edited = format!("# Start\n\nMine now.\n\nSource: {BASE}docs/start.html\n");
+    site.write("docs/start.md", &edited);
+    site.remove("docs/start.html");
+    site.build();
+    assert_eq!(site.read("NOTES.md"), notes);
+    assert_eq!(site.read("docs/start.md"), edited);
+    assert_eq!(site.errors(), [orphan("NOTES.md"), orphan("docs/start.md")]);
+}
+
+#[test]
+fn test_links_with_titles_are_checked() {
+    let site = Site::new();
+    site.build();
+    let good = site.read("docs/start.md");
+    for title in [
+        "\"Home\"",
+        "'Home'",
+        "(Home)",
+        "\"A \\\"quoted\\\" ) title\"",
+    ] {
+        site.write(
+            "docs/start.md",
+            &format!("{good}\n[Home](../index.md {title})\n"),
+        );
+        assert_eq!(site.errors(), NONE, "{title}");
+        site.write(
+            "docs/start.md",
+            &format!("{good}\n[Guide](missing.md {title})\n"),
+        );
+        assert_eq!(
+            site.errors(),
+            ["docs/start.md: broken link missing.md"],
+            "{title}"
+        );
+    }
+    site.write("docs/start.md", &good);
+    site.append("llms.txt", "- [Guide](missing.md \"Guide\")\n");
+    assert_eq!(site.errors(), ["llms.txt: broken link missing.md"]);
+}
+
+#[test]
+fn test_links_with_parentheses_are_checked_whole() {
+    let site = Site::with(
+        "chapter(1).html",
+        "<h1>One</h1><p>See <a href=\"chapter(1).html\">this</a> for more.</p>",
+    );
+    site.build();
+    assert_eq!(site.errors(), NONE);
+    let good = site.read("docs/start.md");
+    for link in [
+        "../chapter(1).md",
+        "../chapter\\(1\\).md",
+        "<../chapter(1).md>",
+    ] {
+        site.write("docs/start.md", &format!("{good}\n[One]({link})\n"));
+        assert_eq!(site.errors(), NONE, "{link}");
+    }
+    site.write("docs/start.md", &format!("{good}\n[Two](chapter(2).md)\n"));
+    assert_eq!(site.errors(), ["docs/start.md: broken link chapter(2).md"]);
+}
+
+#[test]
+fn test_introductory_link_does_not_replace_the_section_entry() {
+    let site = Site::new();
+    site.write(
+        "llms.txt",
+        &format!("# Mine\n\n> Curated.\n\n[Home]({BASE}index.md)\n"),
+    );
+    site.build();
+    assert_eq!(site.read("llms.txt").matches("index.md)").count(), 3);
     assert_eq!(site.errors(), NONE);
 }
 
