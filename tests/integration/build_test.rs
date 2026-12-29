@@ -1301,7 +1301,13 @@ async fn test_webawesome_theme_is_isolated_and_explicitly_online_only() -> Resul
 
     let html = book.read_output("one.html")?;
     assert_contains!(html, "webawesome@3.0.0-beta.6");
-    assert_contains!(html, "<wa-input");
+    // The search box is rendered only when a Pagefind index was built, and the
+    // Pagefind CLI is optional (see the search UI test above).
+    if book.output_exists("pagefind/pagefind.js") {
+        assert_contains!(html, "<wa-input");
+    } else {
+        assert_not_contains!(html, "<wa-input");
+    }
     assert_contains!(html, "css/styles.css?v=");
     assert_contains!(html, "Web Awesome CDN fallback: online-only");
     assert_not_contains!(html, "vendor/shoelace");
@@ -1309,7 +1315,8 @@ async fn test_webawesome_theme_is_isolated_and_explicitly_online_only() -> Resul
     assert_contains!(html, "class=\"header-link header-action\"");
     assert_contains!(html, "class=\"theme-swatch\"");
     assert!(!html.contains("name=\"palette\""));
-    let styles = book.read_output("css/styles.css")?;
+    // Stylesheets are checked out with CRLF line endings on Windows.
+    let styles = book.read_output("css/styles.css")?.replace("\r\n", "\n");
     assert_contains!(styles, "column-width: 40ch");
     assert_not_contains!(styles, ".header-link span {");
     assert_contains!(styles, ".mobile-menu-toggle,\n.mobile-search-toggle");
