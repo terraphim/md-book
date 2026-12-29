@@ -140,7 +140,12 @@ jobs:
           </body>
           </html>
           EOF
-          
+
+      # Every page needs a Markdown version linked from llms.txt (KTC-146).
+      # Runs on pull requests and pushes, before anything is deployed.
+      - name: Generate and check Markdown versions and llms.txt
+        run: bash scripts/llms-demo.sh dist
+
       - name: Cache npm global packages
         uses: actions/cache@v4
         with:

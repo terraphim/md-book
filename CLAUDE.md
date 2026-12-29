@@ -75,6 +75,7 @@ pagefind --site output_dir
 - **config.rs**: Layered configuration using `twelf` (env vars, TOML, JSON)
 - **core.rs**: Build logic - markdown processing, template rendering, navigation
 - **server.rs**: Warp-based dev server with WebSocket live reload
+- **llms_md/**: `md-book llms-md build|check`, Markdown versions of built pages and llms.txt
 - **pagefind_service.rs**: Search indexing via Pagefind CLI subprocess
 
 ### Build Process Flow
@@ -187,6 +188,14 @@ Quick deploy:
 ./scripts/deploy.sh production    # Cloudflare Pages
 netlify deploy --prod --dir=dist  # Netlify
 ```
+
+## Markdown versions and llms.txt
+
+Every page of a published site must have a Markdown version linked from `llms.txt`.
+The deploy workflows enforce this on the demo at https://md-book.pages.dev with
+`scripts/llms-demo.sh`, which runs `md-book llms-md build` then `md-book llms-md check`
+(code and tests in `src/llms_md/`). Do not exclude content pages; fix the tool and add a test.
+Rust only: this project has no Python scripts.
 
 ## Time Handling
 

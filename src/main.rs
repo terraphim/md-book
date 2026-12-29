@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use md_book::config::BookConfig;
 use md_book::core::{build, Args};
+use md_book::llms_md;
 use md_book::paths::{self, BookPaths};
 use std::path::{Path, PathBuf};
 
@@ -78,6 +79,20 @@ enum Commands {
     Init { dir: Option<PathBuf> },
     /// Remove the build directory
     Clean { dir: Option<PathBuf> },
+    /// Markdown versions of a built site, plus llms.txt
+    #[command(name = "llms-md")]
+    LlmsMd {
+        #[command(subcommand)]
+        command: llms_md::Command,
+    },
+}
+
+/// Exit non-zero when a check finds problems, so CI stops before deploying.
+fn run_llms_md(command: &llms_md::Command) -> Result<()> {
+    if !llms_md::run(command)? {
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 #[cfg(any(
@@ -105,6 +120,7 @@ async fn main_impl() -> Result<()> {
     let cli = Cli::parse();
 
     match &cli.command {
+        Some(Commands::LlmsMd { command }) => return run_llms_md(command),
         Some(Commands::Init { dir }) => {
             let d = dir.clone().unwrap_or_else(|| PathBuf::from("."));
             return paths::init_book(&d);
@@ -285,6 +301,9 @@ fn resolve_paths(cli: &Cli, book_dir: Option<&Path>, config: &BookConfig) -> Res
 )))]
 fn main_impl_sync() -> Result<()> {
     let cli = Cli::parse();
+    if let Some(Commands::LlmsMd { command }) = &cli.command {
+        return run_llms_md(command);
+    }
     if let Some(Commands::Init { dir }) = &cli.command {
         let d = dir.clone().unwrap_or_else(|| PathBuf::from("."));
         return paths::init_book(&d);
