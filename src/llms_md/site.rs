@@ -1,6 +1,7 @@
 //! The built directory: which files are pages and where their Markdown lives.
 
 use super::html::{self, Node};
+use super::manifest;
 use super::markdown::{collapse, text_of};
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
@@ -137,6 +138,7 @@ fn is_immediate(content: &str) -> bool {
 
 /// Every content page of the site.
 pub(crate) fn pages(site: &Path, excludes: &[String]) -> Result<Vec<Page>> {
+    let previous = manifest::read(site)?;
     let mut found = Vec::new();
     for path in files(site, "html")? {
         let rel = relative(site, &path);
@@ -154,9 +156,12 @@ pub(crate) fn pages(site: &Path, excludes: &[String]) -> Result<Vec<Page>> {
         };
         let bare = url.trim_end_matches('/');
         let sibling = format!("{bare}.md");
+        // A sibling an earlier build generated, say for a flat page that has
+        // since become a directory, is not shipped: it is stale.
         let shipped = url.ends_with('/')
             && site.join(&sibling).is_file()
-            && !site.join(format!("{bare}.html")).is_file();
+            && !site.join(format!("{bare}.html")).is_file()
+            && !manifest::is_unchanged(&previous, site, &sibling)?;
         let md_rel = if shipped {
             sibling
         } else {

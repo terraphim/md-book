@@ -945,3 +945,119 @@ fn test_link_like_text_in_a_title_is_not_a_link() {
         );
     }
 }
+
+/// A built site with a flat `guide.html`, which then moves to
+/// `guide/index.html` with one word changed.
+fn moved_page() -> Site {
+    let site = Site::new();
+    site.write("guide.html", &page("Guide"));
+    site.build();
+    site.remove("guide.html");
+    site.write(
+        "guide/index.html",
+        &page("Guide").replace("<td>beta", "<td>UPDATED"),
+    );
+    site
+}
+
+#[test]
+fn test_moved_page_regenerates_its_markdown() {
+    let site = moved_page();
+    for _ in 0..2 {
+        site.build();
+        assert!(!site.exists("guide.md"));
+        let markdown = site.read("guide/index.md");
+        assert_contains(&markdown, "UPDATED");
+        assert_contains(&markdown, "Source: https://example.test/guide/\n");
+        let llms = site.read("llms.txt");
+        assert_contains(&llms, "(https://example.test/guide/index.md)");
+        assert!(!llms.contains("guide.md"), "{llms}");
+        assert_eq!(site.errors(), NONE);
+    }
+}
+
+#[test]
+fn test_stale_markdown_of_a_moved_page_fails_without_a_rebuild() {
+    let site = moved_page();
+    let errors = site.errors();
+    for expected in [
+        "guide/: no Markdown version (guide/index.md)",
+        "guide.md: orphaned Markdown, no page has this version",
+    ] {
+        assert!(errors.iter().any(|e| e == expected), "{errors:?}");
+    }
+}
+
+#[test]
+fn test_edited_sibling_of_a_moved_page_is_preserved() {
+    let site = moved_page();
+    let edited = format!("{}\nHand-written note.\n", site.read("guide.md"));
+    site.write("guide.md", &edited);
+    for _ in 0..2 {
+        site.build();
+        assert_eq!(site.read("guide.md"), edited);
+        assert!(!site.exists("guide/index.md"));
+    }
+}
+
+#[test]
+fn test_sibling_is_preserved_when_the_manifest_is_missing() {
+    let site = moved_page();
+    let previous = site.read("guide.md");
+    site.remove("llms-md-manifest.txt");
+    site.build();
+    assert_eq!(site.read("guide.md"), previous);
+}
+
+#[test]
+fn test_page_moving_back_to_a_flat_file_regenerates_its_markdown() {
+    let site = moved_page();
+    site.build();
+    site.remove("guide/index.html");
+    site.write("guide.html", &page("Guide"));
+    site.build();
+    assert!(!site.exists("guide/index.md"));
+    assert_contains(
+        &site.read("guide.md"),
+        "Source: https://example.test/guide.html\n",
+    );
+    assert_eq!(site.errors(), NONE);
+}
+
+#[test]
+fn test_unused_reference_definitions_are_not_checked() {
+    let site = Site::new();
+    site.build();
+    let good = site.read("docs/start.md");
+    for harmless in [
+        "[unused]: missing.md",
+        "[home][up]\n\n[up]: ../index.md\n[up]: missing.md",
+        "[undefined][nowhere]\n\n[unused]: <missing.md> \"[x](gone.md)\"",
+    ] {
+        site.write("docs/start.md", &format!("{good}\n{harmless}\n"));
+        assert_eq!(site.errors(), NONE, "{harmless:?}");
+    }
+}
+
+#[test]
+fn test_used_reference_links_and_images_are_checked() {
+    let site = Site::new();
+    site.build();
+    let good = site.read("docs/start.md");
+    for broken in [
+        "[Guide][INSTALL]\n\n[install]: missing.md",
+        "[install][]\n\n[install]: missing.md",
+        "[install]\n\n[install]: missing.md",
+        "![Logo][install]\n\n[install]: missing.md",
+        "![install]\n\n[install]: missing.md",
+        "> - [a][install]\n\n[install]: missing.md",
+        "[a][install]\n\n[install]: missing.md\n[install]: ../index.md",
+    ] {
+        site.write("docs/start.md", &format!("{good}\n{broken}\n"));
+        assert_eq!(
+            site.errors(),
+            ["docs/start.md: broken link missing.md"],
+            "{broken:?}"
+        );
+    }
+}

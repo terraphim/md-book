@@ -49,12 +49,8 @@ fn write_markdown(options: &Options, page: &Page) -> Result<Option<String>> {
 fn remove_stale(site_dir: &Path, current: &BTreeSet<&str>) -> Result<()> {
     let previous = manifest::read(site_dir)?;
     for path in site::orphaned_markdown(site_dir, current)? {
-        let Some(hash) = previous.get(&site::relative(site_dir, &path)) else {
-            continue;
-        };
-        let bytes =
-            fs::read(&path).with_context(|| format!("Failed to read {}", path.display()))?;
-        if manifest::fingerprint(&bytes) == *hash {
+        let rel = site::relative(site_dir, &path);
+        if manifest::is_unchanged(&previous, site_dir, &rel)? {
             fs::remove_file(&path)
                 .with_context(|| format!("Failed to remove {}", path.display()))?;
         }

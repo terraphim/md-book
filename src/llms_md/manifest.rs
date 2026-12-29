@@ -42,3 +42,14 @@ pub(crate) fn write(site_dir: &Path, manifest: &Manifest) -> Result<()> {
         .collect();
     fs::write(&path, text).with_context(|| format!("Failed to write {}", path.display()))
 }
+
+/// Whether `rel` is still exactly what an earlier build generated. A file that
+/// was since edited, or was never recorded, belongs to whoever wrote it.
+pub(crate) fn is_unchanged(manifest: &Manifest, site_dir: &Path, rel: &str) -> Result<bool> {
+    let Some(hash) = manifest.get(rel) else {
+        return Ok(false);
+    };
+    let path = site_dir.join(rel);
+    let bytes = fs::read(&path).with_context(|| format!("Failed to read {}", path.display()))?;
+    Ok(fingerprint(&bytes) == *hash)
+}

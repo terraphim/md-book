@@ -3,7 +3,7 @@
 use super::url;
 use markdown::mdast::Node;
 use markdown::{to_mdast, ParseOptions};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The closing line of a fence, if `line` is one.
 fn closing_fence(line: &str) -> &str {
@@ -220,30 +220,59 @@ fn is_web(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
-/// Collect the destinations of reference definitions, and where each one sits.
-fn definitions(node: &Node, urls: &mut BTreeSet<String>, spans: &mut Vec<(usize, usize)>) {
-    if let Node::Definition(definition) = node {
-        urls.insert(definition.url.clone());
-        if let Some(position) = &definition.position {
-            spans.push((position.start.offset, position.end.offset));
+/// The reference links and definitions of a document.
+#[derive(Default)]
+struct References {
+    /// Identifiers that a link or image refers to.
+    used: BTreeSet<String>,
+    /// The destination of each identifier's effective definition.
+    defined: BTreeMap<String, String>,
+    /// Where each definition sits, effective or not.
+    spans: Vec<(usize, usize)>,
+}
+
+impl References {
+    fn visit(&mut self, node: &Node) {
+        match node {
+            Node::LinkReference(link) => {
+                self.used.insert(link.identifier.clone());
+            }
+            Node::ImageReference(image) => {
+                self.used.insert(image.identifier.clone());
+            }
+            Node::Definition(definition) => {
+                // As in CommonMark, the first definition of an identifier wins.
+                self.defined
+                    .entry(definition.identifier.clone())
+                    .or_insert_with(|| definition.url.clone());
+                if let Some(position) = &definition.position {
+                    self.spans
+                        .push((position.start.offset, position.end.offset));
+                }
+            }
+            _ => {}
         }
-    }
-    for child in node.children().into_iter().flatten() {
-        definitions(child, urls, spans);
+        for child in node.children().into_iter().flatten() {
+            self.visit(child);
+        }
     }
 }
 
-/// Link, image, reference definition and autolink destinations outside code.
+/// Link, image, referenced definition and autolink destinations outside code.
 pub(crate) fn targets(markdown: &str) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    let mut spans = Vec::new();
+    let mut references = References::default();
     // Only MDX parsing can fail, so GFM (for its footnotes) always parses.
     if let Ok(tree) = to_mdast(markdown, &ParseOptions::gfm()) {
-        definitions(&tree, &mut found, &mut spans);
+        references.visit(&tree);
     }
+    let mut found: BTreeSet<String> = references
+        .used
+        .iter()
+        .filter_map(|identifier| references.defined.get(identifier).cloned())
+        .collect();
     // Definitions are done with; their titles must not be read as links.
     let mut rest = markdown.to_string();
-    for (start, end) in spans.into_iter().rev() {
+    for (start, end) in references.spans.into_iter().rev() {
         rest.replace_range(start..end, "");
     }
     let text = prose(&rest);
